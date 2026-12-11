@@ -30,7 +30,10 @@ services:
         yarn command:prod upgrade
         yarn command:prod cache:flush
         yarn command:prod cron:register:all
-        yarn command:prod upgrade:status
+        status=$$(FORCE_COLOR=0 yarn command:prod upgrade:status --failed-only)
+        printf '%s\n' "$$status"
+        printf '%s\n' "$$status" | grep -Eq '^  Instance: Up to date$$'
+        printf '%s\n' "$$status" | grep -Eq '^  Workspaces: [1-9][0-9]* up to date, 0 behind, 0 failed \([1-9][0-9]* total\)$$'
 
   web:
     <<: *twenty

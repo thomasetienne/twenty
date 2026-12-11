@@ -8,7 +8,7 @@ The Compose file is a local reference for an **existing database**. In the cloud
 
 1. Take a consistent backup of PostgreSQL and the existing file store. Keep the existing Twenty encryption key and any legacy or fallback key securely available. For a rehearsal, restore into separate PostgreSQL, Redis and bucket resources. Block outbound integrations on the test instance.
 2. With the destination web service and worker stopped, restore the database and copy the objects with their existing paths. Configure the [S3 storage settings](https://docs.twenty.com/developers/self-host/capabilities/setup#s3-storage) on all roles. For Cloudflare R2, use the bucket's S3-compatible endpoint. Keep database and Redis endpoints private. Inject credentials from the environment or a secret store.
-3. Run preparation against the destination once. Its status must report the instance and all workspaces up to date before cutover.
+3. Run preparation against the destination once. It fails unless the instance and every workspace report an up-to-date status.
 
    ```sh
    docker compose -f compose.yml run --rm prepare
