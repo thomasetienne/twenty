@@ -1,0 +1,48 @@
+x-twenty: &twenty
+  image: twentycrm/twenty:v2.70.0@sha256:3f86c5152487c15c03a38f39532099f28a40f87c91a284737e1c2232c79361c9
+  environment:
+    - PG_DATABASE_URL=${PG_DATABASE_URL:?Set PG_DATABASE_URL}
+    - REDIS_URL=${REDIS_URL:?Set REDIS_URL}
+    - SERVER_URL=${SERVER_URL:?Set SERVER_URL}
+    - ENCRYPTION_KEY=${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+    - APP_SECRET
+    - FALLBACK_ENCRYPTION_KEY
+    - STORAGE_TYPE=S_3
+    - STORAGE_S3_NAME=${STORAGE_S3_NAME:?Set STORAGE_S3_NAME}
+    - STORAGE_S3_REGION=${STORAGE_S3_REGION:?Set STORAGE_S3_REGION}
+    - STORAGE_S3_ENDPOINT
+    - STORAGE_S3_ACCESS_KEY_ID
+    - STORAGE_S3_SECRET_ACCESS_KEY
+    - STORAGE_S3_PRESIGNED_URL_ENABLED
+    - NODE_PORT=3000
+    - DISABLE_DB_MIGRATIONS=true
+    - DISABLE_CRON_JOBS_REGISTRATION=true
+
+services:
+  prepare:
+    <<: *twenty
+    profiles: [prepare]
+    command:
+      - sh
+      - -ec
+      - |
+        yarn command:prod cache:flush
+        yarn command:prod upgrade
+        yarn command:prod cache:flush
+        yarn command:prod cron:register:all
+        yarn command:prod upgrade:status
+
+  web:
+    <<: *twenty
+    ports:
+      - "127.0.0.1:${TWENTY_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    stop_grace_period: 120s
+
+  worker:
+    <<: *twenty
+    command: ["node", "dist/queue-worker/queue-worker"]
