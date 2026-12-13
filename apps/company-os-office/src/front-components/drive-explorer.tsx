@@ -53,7 +53,8 @@ export const DriveExplorer = ({ location }: DriveExplorerProps) => {
           src={`${browser}&embedded=1&location=${location}&theme=${scheme}`}
           referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-downloads"
-          className="company-drive-frame"
+          className={isReady ? 'company-drive-frame company-drive-frame-ready' : 'company-drive-frame'}
+          style={{ colorScheme: scheme }}
           onLoad={() => setIsReady(true)}
         />
       )}
