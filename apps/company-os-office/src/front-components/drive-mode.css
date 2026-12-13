@@ -1,3 +1,14 @@
+/* Twenty's sortable widget wrappers otherwise contain fixed descendants. */
+:where(body *):has(.company-drive-mode) {
+  will-change: auto !important;
+  container-type: normal !important;
+}
+
+:where(body *):has(.company-drive-mode) > :not(:has(.company-drive-mode), .company-drive-mode) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .company-drive-mode {
   --drive-sidebar-width: 216px;
   --drive-return-height: 53px;
