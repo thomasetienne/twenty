@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { useColorScheme, useLocation } from 'twenty-sdk/front-component';
+import { useColorScheme } from 'twenty-sdk/front-component';
 import { IconArrowLeft } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { InlineBanner } from 'twenty-ui/components/feedback';
@@ -14,18 +14,14 @@ const DRIVE_ROUTE = '/s/agent-office/drive';
 
 const DrivePage = () => {
   const scheme = useColorScheme();
-  const pathname = useLocation()?.pathname;
-  const entryPath = useRef(pathname);
-  if (!entryPath.current && pathname) entryPath.current = pathname;
-  const isDriveActive = !pathname || pathname === entryPath.current;
   const [revision, setRevision] = useState(0);
   const [browser, setBrowser] = useState<string>();
   const [error, setError] = useState('');
   const back = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    if (isDriveActive) back.current?.focus();
-  }, [isDriveActive]);
+    back.current?.focus();
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -40,8 +36,6 @@ const DrivePage = () => {
       .catch(() => { if (current) setError('Impossible d’ouvrir le Drive.'); });
     return () => { current = false; };
   }, [revision, scheme]);
-
-  if (!isDriveActive) return null;
 
   return (
     <section className="company-drive-mode" role="dialog" aria-modal="true" aria-label="Drive de l’agence">

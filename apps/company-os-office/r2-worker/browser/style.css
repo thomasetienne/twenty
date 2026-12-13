@@ -1,54 +1,151 @@
 * { box-sizing: border-box; }
-body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
-#drive { height: 100dvh; }
+html { font-size: 13px; }
+body { margin: 0; }
+#drive, #drive > div { height: 100dvh; }
 .drive {
-  --base: #fff;
-  --panel: #f7f8fb;
-  --line: #e6e8ed;
-  --text: #20232a;
-  --secondary: #687184;
-  --accent: #3a64df;
-  --selection: #eaf0ff;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
+  --base: var(--t-background-primary);
+  --panel: var(--t-background-secondary);
+  --line: var(--t-border-color-light);
+  --text: var(--t-font-color-primary);
+  --secondary: var(--t-font-color-secondary);
+  --accent: var(--t-accent-accent9);
+  --selection: var(--t-background-transparent-medium);
+  height: 100dvh;
   color: var(--text);
   background: var(--base);
+  font-family: var(--t-font-family);
 }
-.drive-dark {
-  color-scheme: dark;
-  --base: #191a1d;
-  --panel: #202125;
-  --line: #303238;
-  --text: #eef0f6;
-  --secondary: #9da2af;
-  --accent: #91aaff;
-  --selection: #28334d;
-}
-.drive-content { display: flex; flex: 1; min-height: 0; }
-.explorer {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  height: 100%;
-}
+.drive-dark { color-scheme: dark; }
+.drive-unchecked { display: inline-block; width: 1em; height: 1em; border: 1px solid currentColor; border-radius: 3px; }
+.drive-icon-spin { animation: drive-rotate 900ms linear infinite; }
+@keyframes drive-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .drive-icon-spin { animation: none; } }
+.explorer { height: 100%; }
 .explorer .chonky-theme {
   --chonky-bg: var(--base);
-  --chonky-chrome-bg: var(--panel);
+  --chonky-chrome-bg: var(--base);
   --chonky-text: var(--text);
   --chonky-text-secondary: var(--secondary);
   --chonky-border: var(--line);
   --chonky-divider: var(--line);
-  --chonky-menu-bg: var(--panel);
-  --chonky-menu-border: var(--line);
+  --chonky-menu-bg: var(--base);
+  --chonky-menu-border: var(--t-border-color-medium);
   --chonky-accent: var(--accent);
   --chonky-selected-bg: var(--selection);
-  --chonky-sidebar-width: 216px;
-  --chonky-control-height: 32px;
+  --chonky-selected-hover-bg: var(--selection);
+  --chonky-hover: var(--t-background-transparent-light);
+  --chonky-field-bg: var(--base);
+  --chonky-field-border: var(--t-border-color-light);
+  --chonky-field-border-hover: var(--t-border-color-medium);
+  --chonky-sidebar-width: 220px;
+  --chonky-control-height: 28px;
   --chonky-radius: 0;
-  --chonky-radius-item: 6px;
-  --chonky-font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --chonky-radius-item: 4px;
+  --chonky-font: var(--t-font-family);
+  --chonky-font-size: 13px;
 }
+.drive-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.drive-layout .drive-sidebar {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+.drive-workspace-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 47px;
+  flex: none;
+  padding: 0 11px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.drive-workspace-label svg { color: var(--accent); }
+.drive-layout .chonky-sidebarItem,
+.drive-layout .chonky-sidebarSectionHeader { font-size: 13px; }
+.drive-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.drive-page-header {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  height: 48px;
+  justify-content: space-between;
+  padding: 0 12px 0 14px;
+}
+.drive-page-header h1 {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  margin: 0;
+}
+.drive-page-header h1 svg { color: var(--secondary); }
+.drive-page-actions, .drive-layout-actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.drive-layout-actions { margin-right: 4px; padding-right: 4px; border-right: 1px solid var(--line); }
+.drive-page-actions [aria-pressed='true'] { background: var(--selection); }
+.drive-more { position: relative; }
+.drive-more summary {
+  align-items: center;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  height: 27px;
+  justify-content: center;
+  list-style: none;
+  width: 27px;
+  color: var(--secondary);
+}
+.drive-more summary::-webkit-details-marker { display: none; }
+.drive-more summary:hover, .drive-more[open] summary { background: var(--selection); }
+.drive-more-menu {
+  background: var(--base);
+  border: 1px solid var(--t-border-color-medium);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px #0004;
+  display: grid;
+  padding: 4px;
+  position: absolute;
+  right: 0;
+  top: 31px;
+  width: min(185px, 85vw);
+  z-index: 20;
+}
+.drive-more-menu button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 7px;
+  min-height: 29px;
+  padding: 4px 7px;
+  text-align: left;
+}
+.drive-more-menu button:hover { background: var(--selection); }
+.drive-path { border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.drive-path .chonky-navbar { background: var(--base); border: 0; }
+.drive-file-layout { display: flex; flex: 1; min-height: 0; position: relative; }
+.drive-file-area { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
+.drive-file-area .chonky-fileListWrapper { width: 100%; }
+.drive-file-area .chonky-listHeader { background: var(--base); }
+.drive-workspace .chonky-statusBar { background: var(--base); }
 .notice {
   display: flex;
   align-items: center;
@@ -76,7 +173,7 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
 .explorer-upload-empty .chonky-fileListEmpty > span { display: none; }
 .empty {
   position: absolute;
-  left: 216px;
+  left: 0;
   right: 0;
   top: calc(50% + 50px);
   display: flex;
@@ -100,6 +197,7 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
 }
 .empty button:hover, .inspector button:hover, .primary:hover { background: var(--selection); }
 .inspector { width: 250px; padding: 18px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; overflow-wrap: anywhere; }
+.inspector header { display: flex; align-items: baseline; justify-content: space-between; }
 .inspector h2, .inspector h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .inspector p { color: var(--secondary); }
 .inspector dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px; }
@@ -129,11 +227,12 @@ dialog a { color: var(--accent); }
 dialog .primary { color: var(--text); }
 @keyframes appear { from { opacity: 0; transform: translateY(3px) scale(.99); } }
 @media (prefers-reduced-motion: reduce) { dialog { animation: none; } }
-@media (max-width: 760px) {
-  .inspector { width: 184px; }
-  .empty { left: 18%; right: 18%; }
+@media (max-width: 640px) {
+  .drive-page-header { padding-inline: 8px; }
+  .drive-layout-actions { display: none; }
+  .inspector { inset: 0 0 0 auto; position: absolute; width: min(230px, 80vw); z-index: 5; }
+  .empty { padding: 8px 12px; text-align: center; }
 }
-
 @media (min-width: 641px) {
   .explorer .chonky-sidebar { box-sizing: border-box; padding-bottom: 53px; }
 }

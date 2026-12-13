@@ -10,7 +10,7 @@
 }
 
 .company-drive-mode {
-  --drive-sidebar-width: 216px;
+  --drive-sidebar-width: 220px;
   --drive-return-height: 53px;
   position: fixed;
   inset: 0;

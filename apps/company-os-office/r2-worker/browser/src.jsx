@@ -1,11 +1,52 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ChonkyActions as actions, ChonkyIconName as icons, FullFileBrowser, ToolbarButton,
+  ChonkyActions as actions, ChonkyIconName as icons, FileBrowser, FileContextMenu, FileList, FileNavbar, FileStatusBar,
   FileSidebar, FileSidebarItem, FileSidebarSection, FileSidebarFavorites, FileSidebarRecent,
   defineFileAction,
 } from 'chonky2';
+import {
+  IconArrowLeft, IconArrowRight, IconArrowUp, IconArrowsSort, IconChevronDown,
+  IconChevronRight, IconCopy, IconDotsVertical, IconDownload, IconFile, IconFolder,
+  IconFolderOpen, IconFolderPlus, IconHistory, IconHome, IconInfoCircle, IconLayoutGrid,
+  IconList, IconLoader, IconMinus, IconPencil, IconPhoto, IconRefresh, IconSearch,
+  IconSquareCheck, IconStar, IconTrash, IconUpload, IconX,
+} from 'twenty-ui/icon';
+import { Button } from 'twenty-ui/primitives/input';
+import { ThemeProvider } from 'twenty-ui/theme';
+import 'twenty-ui/style.css';
+import 'twenty-ui/theme-light.css';
+import 'twenty-ui/theme-dark.css';
 import './style.css';
+
+const nativeIcons = {
+  [icons.loading]: IconLoader, [icons.dropdown]: IconChevronDown,
+  [icons.openFiles]: IconFolderOpen, [icons.openParentFolder]: IconArrowUp,
+  [icons.goBack]: IconArrowLeft, [icons.goForward]: IconArrowRight,
+  [icons.copy]: IconCopy, [icons.search]: IconSearch, [icons.sortAsc]: IconArrowsSort,
+  [icons.sortDesc]: IconArrowsSort, [icons.list]: IconList, [icons.compact]: IconList,
+  [icons.smallThumbnail]: IconLayoutGrid, [icons.largeThumbnail]: IconLayoutGrid,
+  [icons.folder]: IconFolder, [icons.folderOpen]: IconFolderOpen,
+  [icons.folderCreate]: IconFolderPlus, [icons.folderChainSeparator]: IconChevronRight,
+  [icons.rename]: IconPencil, [icons.close]: IconX, [icons.favorite]: IconStar,
+  [icons.unfavorite]: IconStar, [icons.recent]: IconHistory, [icons.sectionToggle]: IconChevronRight,
+  [icons.sidebar]: IconList, [icons.more]: IconDotsVertical, [icons.trash]: IconTrash,
+  [icons.download]: IconDownload, [icons.upload]: IconUpload, [icons.info]: IconInfoCircle,
+  [icons.refresh]: IconRefresh, [icons.home]: IconHome, [icons.image]: IconPhoto,
+  [icons.checked]: IconSquareCheck, [icons.checkedSome]: IconMinus,
+};
+
+const DriveIcon = ({ icon, className = '', size, spin, style }) => {
+  const Mark = nativeIcons[icon];
+  if (icon === icons.unchecked) return <span className="drive-unchecked" aria-hidden="true" />;
+  if (!Mark && [icons.cut, icons.paste, icons.dndDragging, icons.dndCanDrop, icons.dndCannotDrop].includes(icon)) {
+    const Fallback = icon === icons.cut ? IconPencil : icon === icons.paste ? IconCopy
+      : icon === icons.dndCannotDrop ? IconX : IconArrowRight;
+    return <Fallback size={size ?? '1em'} className={className} style={style} aria-hidden="true" />;
+  }
+  const Component = Mark ?? IconFile;
+  return <Component size={size ?? '1em'} className={className + (spin ? ' drive-icon-spin' : '')} style={style} aria-hidden="true" />;
+};
 
 const params = new URLSearchParams(location.hash.slice(1));
 const session = params.get('session');
@@ -27,6 +68,7 @@ const fetchDrive = async (action, input = {}) => {
 const asFile = (entry, locked) => ({
   ...entry,
   isDir: entry.kind === 'folder',
+  color: 'var(--t-font-color-secondary)',
   modDate: entry.updatedAt,
   draggable: !locked,
   renamable: !locked,
@@ -65,6 +107,12 @@ const i18n = {
     'chonky.fileList.typeColumn': 'Type',
     'chonky.fileList.sizeColumn': 'Taille',
     'chonky.fileList.dateColumn': 'Modifié',
+    'chonky.fileEntry.folderType': 'Dossier',
+    'chonky.fileEntry.fileType': 'Fichier {extension}',
+    'chonky.fileEntry.folderItemCount': '{count, plural, one {# élément} other {# éléments}}',
+    'chonky.toolbar.visibleFileCount': '{fileCount, plural, =0 {Aucun élément} one {# élément} other {# éléments}}',
+    'chonky.toolbar.selectedFileCount': '{fileCount, plural, =0 {} one {# sélectionné} other {# sélectionnés}}',
+    'chonky.toolbar.hiddenFileCount': '{fileCount, plural, =0 {} one {# masqué} other {# masqués}}',
     'chonky.sidebar.favorites': 'Favoris',
     'chonky.sidebar.favoritesDropHint': 'Dépose des dossiers ici',
     'chonky.sidebar.removeFavorite': 'Retirer des favoris',
@@ -105,6 +153,8 @@ const Drive = () => {
   const [selected, setSelected] = useState([]);
   const [preview, setPreview] = useState(null);
   const [showInfo, setShowInfo] = useState(false);
+  const [view, setView] = useState('list');
+  const fileBrowser = useRef(null);
   const chooser = useRef(null);
   const previewDialog = useRef(null);
   const thumbnailCache = useRef(new Map());
@@ -243,6 +293,8 @@ const Drive = () => {
         break;
       }
       case actions.ChangeSearch.id: setSearch(payload.searchString); break;
+      case actions.EnableListView.id: setView('list'); break;
+      case actions.EnableGridView.id: setView('grid'); break;
       case actions.ChangeSelection.id: setSelected([...payload.selection]); break;
       case actions.CreateFolder.id: {
         const occupied = new Set(listing.entries.map(({ name }) => name.toLowerCase()));
@@ -286,18 +338,16 @@ const Drive = () => {
   return (
     <main className={dark ? 'drive drive-dark' : 'drive'}>
       <input ref={chooser} type="file" multiple hidden onChange={(event) => { upload(event.target.files); event.target.value = ''; }} />
-      {(notice || error) && <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>
-        <span>{error || notice}</span><button aria-label="Fermer le message" onClick={() => { setError(''); setNotice(''); }}>×</button>
-      </div>}
-      <div className="drive-content">
-        <div className={showUploadEmpty ? "explorer explorer-upload-empty" : "explorer"}>
-          <FullFileBrowser files={files} folderChain={chain} onFileAction={action}
-            loading={loading || working} darkMode={dark} i18n={i18n}
-            thumbnailGenerator={thumbnail}
-            defaultFileViewActionId={actions.EnableListView.id}
-            disableDragAndDrop={isTrash}
-            fileActions={isTrash ? [Restore] : liveActions}
-            sidebar={<FileSidebar>
+      <div className="explorer">
+        <FileBrowser ref={fileBrowser} files={files} folderChain={chain} onFileAction={action}
+          loading={loading || working} darkMode={dark} i18n={i18n} iconComponent={DriveIcon}
+          thumbnailGenerator={thumbnail}
+          defaultFileViewActionId={actions.EnableListView.id}
+          disableDragAndDrop={isTrash}
+          fileActions={isTrash ? [Restore] : liveActions}>
+          <div className="drive-layout">
+            <FileSidebar className="drive-sidebar">
+              <div className="drive-workspace-label"><IconFolder size={17} /> Drive</div>
               <FileSidebarItem folder={root} label="Tous les fichiers" icon={icons.home} onClick={() => { setError(''); setSearch(''); setFolder(root.id); }} />
               <FileSidebarFavorites />
               <FileSidebarRecent />
@@ -305,29 +355,76 @@ const Drive = () => {
                 {rootFolders.map((item) => <FileSidebarItem key={item.id} folder={item} />)}
               </FileSidebarSection>
               <FileSidebarItem folder={trash} icon={icons.trash} active={isTrash} onClick={() => { setError(''); setSearch(''); setFolder(trash.id); }} />
-            </FileSidebar>}
-            toolbarEnd={<>
-              <ToolbarButton icon={icons.refresh} iconOnly text="Actualiser" onClick={() => { setError(''); refresh(); }} />
-              <ToolbarButton icon={icons.info} iconOnly text="Afficher les informations" onClick={() => setShowInfo((value) => !value)} />
-            </>}
-          />
-          {showUploadEmpty && <div className="empty">
-            <span>Dépose tes fichiers dans ce dossier</span>
-            <button type="button" onClick={() => chooser.current?.click()}>Importer des fichiers</button>
-          </div>}
-        </div>
-        {showInfo && <aside className="inspector">
-          <h2>Informations</h2>
-          {selectedFile ? <>
-            <h3>{selectedFile.name}</h3>
-            <p>{selectedFile.path}</p>
-            <dl><dt>Modifié</dt><dd>{new Date(selectedFile.updatedAt).toLocaleDateString('fr-FR')}</dd>
-              <dt>Type</dt><dd>{selectedFile.isDir ? 'Dossier' : selectedFile.mime || 'Fichier'}</dd>
-              {selectedFile.size !== undefined && <><dt>Octets</dt><dd>{selectedFile.size.toLocaleString('fr-FR')}</dd></>}
-            </dl>
-            {!selectedFile.isDir && !isTrash && <button onClick={() => void openPreview(selectedFile)}>Aperçu</button>}
-          </> : <p>{selected.length ? selected.length + ' éléments sélectionnés' : 'Sélectionne un fichier ou un dossier.'}</p>}
-        </aside>}
+            </FileSidebar>
+            <section className="drive-workspace" aria-label="Explorateur">
+              <header className="drive-page-header">
+                <h1><IconFolder size={17} />{isTrash ? 'Corbeille' : 'Drive'}</h1>
+                <div className="drive-page-actions">
+                  <div className="drive-layout-actions" aria-label="Mode d’affichage">
+                    <Button size="sm" variant="ghost" aria-label="Vue en liste" aria-pressed={view === 'list'}
+                      onClick={() => { void fileBrowser.current?.requestFileAction(actions.EnableListView, undefined); }}><IconList size={16} /></Button>
+                    <Button size="sm" variant="ghost" aria-label="Vue en grille" aria-pressed={view === 'grid'}
+                      onClick={() => { void fileBrowser.current?.requestFileAction(actions.EnableGridView, undefined); }}><IconLayoutGrid size={16} /></Button>
+                  </div>
+                  <Button size="sm" variant="ghost" aria-label="Informations" aria-pressed={showInfo}
+                    onClick={() => setShowInfo((value) => !value)}><IconInfoCircle size={16} /></Button>
+                  <details className="drive-more">
+                    <summary aria-label="Autres actions"><IconDotsVertical size={17} /></summary>
+                    <div className="drive-more-menu">
+                      <button type="button" onClick={(event) => {
+                        event.currentTarget.closest('details').open = false; setError(''); refresh();
+                      }}><IconRefresh size={15} /> Actualiser</button>
+                      {[
+                        [actions.SortFilesByName, 'Trier par nom'],
+                        [actions.SortFilesByDate, 'Trier par date'],
+                        [actions.SortFilesBySize, 'Trier par taille'],
+                        ...(isTrash ? [[Restore, 'Restaurer la sélection']] : []),
+                      ].map(([command, label]) => (
+                        <button key={command.id} type="button" onClick={(event) => {
+                          event.currentTarget.closest('details').open = false;
+                          void fileBrowser.current?.requestFileAction(command, undefined);
+                        }}>{label}</button>
+                      ))}
+                    </div>
+                  </details>
+                  {!isTrash && <>
+                    <Button size="sm" variant="ghost" aria-label="Nouveau dossier" disabled={working}
+                      onClick={() => { void fileBrowser.current?.requestFileAction(actions.CreateFolder, undefined); }}><IconFolderPlus size={16} /></Button>
+                    <Button size="sm" color="accent" variant="solid" disabled={working}
+                      startIcon={<IconUpload size={15} />} onClick={() => chooser.current?.click()}>Importer</Button>
+                  </>}
+                </div>
+              </header>
+              <div className="drive-path"><FileNavbar /></div>
+              {(notice || error) && <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>
+                <span>{error || notice}</span><button aria-label="Fermer le message" onClick={() => { setError(''); setNotice(''); }}>×</button>
+              </div>}
+              <div className="drive-file-layout">
+                <div className={showUploadEmpty ? 'drive-file-area explorer-upload-empty' : 'drive-file-area'}>
+                  <FileList />
+                  {showUploadEmpty && <div className="empty">
+                    <span>Dépose tes fichiers dans ce dossier</span>
+                    <Button size="sm" onClick={() => chooser.current?.click()}>Importer des fichiers</Button>
+                  </div>}
+                </div>
+                {showInfo && <aside className="inspector">
+                  <header><h2>Informations</h2><Button size="sm" variant="ghost" aria-label="Fermer les informations" onClick={() => setShowInfo(false)}><IconX size={15} /></Button></header>
+                  {selectedFile ? <>
+                    <h3>{selectedFile.name}</h3>
+                    <p>{selectedFile.path}</p>
+                    <dl><dt>Modifié</dt><dd>{new Date(selectedFile.updatedAt).toLocaleDateString('fr-FR')}</dd>
+                      <dt>Type</dt><dd>{selectedFile.isDir ? 'Dossier' : selectedFile.mime || 'Fichier'}</dd>
+                      {selectedFile.size !== undefined && <><dt>Octets</dt><dd>{selectedFile.size.toLocaleString('fr-FR')}</dd></>}
+                    </dl>
+                    {!selectedFile.isDir && !isTrash && <button onClick={() => void openPreview(selectedFile)}>Aperçu</button>}
+                  </> : <p>{selected.length ? selected.length + ' éléments sélectionnés' : 'Sélectionne un fichier ou un dossier.'}</p>}
+                </aside>}
+              </div>
+              <FileStatusBar />
+            </section>
+          </div>
+          <FileContextMenu />
+        </FileBrowser>
       </div>
       <dialog ref={previewDialog} onClose={() => setPreview(null)} aria-label="Aperçu du fichier">
         {preview && <article>
@@ -344,4 +441,6 @@ const Drive = () => {
   );
 };
 
-createRoot(document.getElementById('drive')).render(<Drive />);
+createRoot(document.getElementById('drive')).render(
+  <ThemeProvider colorScheme={dark ? 'dark' : 'light'}><Drive /></ThemeProvider>,
+);

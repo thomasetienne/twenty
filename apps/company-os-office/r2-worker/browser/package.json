@@ -2,11 +2,16 @@
   "name": "company-os-drive-browser",
   "private": true,
   "type": "module",
-  "scripts": { "build": "vite build" },
+  "scripts": {
+    "build": "vite build"
+  },
   "dependencies": {
     "chonky2": "7.6.0",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "twenty-ui": "2.70.0"
   },
-  "devDependencies": { "vite": "7.2.2" }
+  "devDependencies": {
+    "vite": "7.2.2"
+  }
 }
