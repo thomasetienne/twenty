@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { AppPath, navigate, useColorScheme } from 'twenty-sdk/front-component';
+import { useColorScheme, useLocation } from 'twenty-sdk/front-component';
 import { IconArrowLeft } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { InlineBanner } from 'twenty-ui/components/feedback';
@@ -14,14 +14,18 @@ const DRIVE_ROUTE = '/s/agent-office/drive';
 
 const DrivePage = () => {
   const scheme = useColorScheme();
+  const pathname = useLocation()?.pathname;
+  const entryPath = useRef(pathname);
+  if (!entryPath.current && pathname) entryPath.current = pathname;
+  const isDriveActive = !pathname || pathname === entryPath.current;
   const [revision, setRevision] = useState(0);
   const [browser, setBrowser] = useState<string>();
   const [error, setError] = useState('');
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    back.current?.focus();
-  }, []);
+    if (isDriveActive) back.current?.focus();
+  }, [isDriveActive]);
 
   useEffect(() => {
     let current = true;
@@ -37,6 +41,8 @@ const DrivePage = () => {
     return () => { current = false; };
   }, [revision, scheme]);
 
+  if (!isDriveActive) return null;
+
   return (
     <section className="company-drive-mode" role="dialog" aria-modal="true" aria-label="Drive de l’agence">
       <div className="company-drive-stage">
@@ -51,8 +57,8 @@ const DrivePage = () => {
         )}
       </div>
       <footer className="company-drive-return">
-        <Button ref={back} size="sm" variant="ghost" startIcon={<IconArrowLeft size={16} />}
-          onClick={() => { void navigate(AppPath.Index); }}>Retour au CRM</Button>
+        <Button size="sm" variant="ghost" startIcon={<IconArrowLeft size={16} />}
+          nativeButton={false} render={<a ref={back} href="/" />}>Retour au CRM</Button>
       </footer>
     </section>
   );

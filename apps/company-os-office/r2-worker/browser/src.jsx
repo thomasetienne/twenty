@@ -143,6 +143,7 @@ const Drive = () => {
   const rootFolders = useMemo(() => listing.folders.filter(({ parent }) => parent === root.id)
     .sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((entry) => asFile(entry, false)), [listing]);
   const selectedFile = selected.length === 1 ? files.find(({ id }) => id === selected[0]) : null;
+  const showUploadEmpty = !loading && !working && files.length === 0 && !error && !isTrash && !search;
 
   const run = async (job, success) => {
     if (working) return;
@@ -289,7 +290,7 @@ const Drive = () => {
         <span>{error || notice}</span><button aria-label="Fermer le message" onClick={() => { setError(''); setNotice(''); }}>×</button>
       </div>}
       <div className="drive-content">
-        <div className="explorer">
+        <div className={showUploadEmpty ? "explorer explorer-upload-empty" : "explorer"}>
           <FullFileBrowser files={files} folderChain={chain} onFileAction={action}
             loading={loading || working} darkMode={dark} i18n={i18n}
             thumbnailGenerator={thumbnail}
@@ -310,7 +311,7 @@ const Drive = () => {
               <ToolbarButton icon={icons.info} iconOnly text="Afficher les informations" onClick={() => setShowInfo((value) => !value)} />
             </>}
           />
-          {!loading && !working && files.length === 0 && !error && !isTrash && !search && <div className="empty">
+          {showUploadEmpty && <div className="empty">
             <span>Dépose tes fichiers dans ce dossier</span>
             <button type="button" onClick={() => chooser.current?.click()}>Importer des fichiers</button>
           </div>}

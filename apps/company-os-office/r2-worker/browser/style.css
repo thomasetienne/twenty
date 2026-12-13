@@ -73,11 +73,12 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
   cursor: pointer;
 }
 .notice button:hover, dialog header button:hover { background: var(--panel); }
+.explorer-upload-empty .chonky-fileListEmpty > span { display: none; }
 .empty {
   position: absolute;
   left: 216px;
   right: 0;
-  top: 54%;
+  top: calc(50% + 50px);
   display: flex;
   flex-direction: column;
   align-items: center;
