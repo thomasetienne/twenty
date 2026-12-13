@@ -31,6 +31,8 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
   min-width: 0;
   position: relative;
   height: 100%;
+}
+.explorer .chonky-theme {
   --chonky-bg: var(--base);
   --chonky-chrome-bg: var(--panel);
   --chonky-text: var(--text);
