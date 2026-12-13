@@ -1,1 +1,1 @@
-declare module 'twenty-ui/style.css';
+declare module '*.css';

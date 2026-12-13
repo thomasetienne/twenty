@@ -5,11 +5,11 @@ export const DRIVE_COMPONENT_ID = '80d2f3ac-60a7-42d2-b236-3b4e7542d219';
 
 export default definePageLayout({
   universalIdentifier: DRIVE_PAGE_ID,
-  name: 'Fichiers',
+  name: 'Drive',
   type: 'STANDALONE_PAGE',
   tabs: [{
     universalIdentifier: '6512fd80-54aa-4dec-8359-9bd1d9e26dbd',
-    title: 'Fichiers',
+    title: 'Drive',
     position: 0,
     icon: 'IconFolder',
     layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,

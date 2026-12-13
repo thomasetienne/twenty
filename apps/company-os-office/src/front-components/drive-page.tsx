@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { useColorScheme } from 'twenty-sdk/front-component';
+import { AppPath, navigate, useColorScheme } from 'twenty-sdk/front-component';
+import { IconArrowLeft } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { InlineBanner } from 'twenty-ui/components/feedback';
 import { Text } from 'twenty-ui/primitives/typography';
 import 'twenty-ui/style.css';
+import './drive-mode.css';
 
 import { DRIVE_COMPONENT_ID } from 'src/page-layouts/drive-page.page-layout';
 const DRIVE_ROUTE = '/s/agent-office/drive';
@@ -15,6 +17,11 @@ const DrivePage = () => {
   const [revision, setRevision] = useState(0);
   const [browser, setBrowser] = useState<string>();
   const [error, setError] = useState('');
+  const back = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    back.current?.focus();
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -30,19 +37,24 @@ const DrivePage = () => {
     return () => { current = false; };
   }, [revision, scheme]);
 
-  if (!browser) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 16 }}>
-      {error ? <><InlineBanner status="warning">{error}</InlineBanner><Button onClick={() => setRevision((value) => value + 1)}>Réessayer</Button></>
-        : <Text size="sm" color="secondary">Ouverture du Drive…</Text>}
-    </div>
-  );
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
-      <iframe title="Drive de l’agence" src={browser} referrerPolicy="no-referrer"
-        sandbox="allow-scripts allow-downloads"
-        style={{ border: 0, display: 'block', height: 'max(510px, calc(100dvh - 106px))', width: '100%' }} />
-    </div>
+    <section className="company-drive-mode" role="dialog" aria-modal="true" aria-label="Drive de l’agence">
+      <div className="company-drive-stage">
+        {browser ? (
+          <iframe title="Explorateur de fichiers" src={browser} referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-downloads" className="company-drive-frame" />
+        ) : (
+          <div className="company-drive-load">
+            {error ? <><InlineBanner status="warning">{error}</InlineBanner><Button onClick={() => setRevision((value) => value + 1)}>Réessayer</Button></>
+              : <Text size="sm" color="secondary">Ouverture du Drive…</Text>}
+          </div>
+        )}
+      </div>
+      <footer className="company-drive-return">
+        <Button ref={back} size="sm" variant="ghost" startIcon={<IconArrowLeft size={16} />}
+          onClick={() => { void navigate(AppPath.Index); }}>Retour au CRM</Button>
+      </footer>
+    </section>
   );
 };
 

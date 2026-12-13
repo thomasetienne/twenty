@@ -4,8 +4,6 @@ import {
   PageLayoutWidgetVerticalListHeightBehavior,
 } from 'twenty-sdk/define';
 
-import { DRIVE_COMPONENT_ID } from './drive-page.page-layout';
-
 import {
   APP_DISPLAY_NAME,
   MAIN_PAGE_FRONT_COMPONENT_UNIVERSAL_IDENTIFIER,
@@ -21,7 +19,7 @@ export default definePageLayout({
   tabs: [
     {
       universalIdentifier: MAIN_PAGE_LAYOUT_TAB_UNIVERSAL_IDENTIFIER,
-      title: 'Hub',
+      title: 'Bureau',
       position: 0,
       icon: 'IconBuildingCommunity',
       layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
@@ -39,20 +37,6 @@ export default definePageLayout({
           },
         },
       ],
-    },
-    {
-      universalIdentifier: 'f746abc8-3500-4df3-926b-23c1f5568430',
-      title: 'Drive',
-      icon: 'IconFolder',
-      position: 1,
-      layoutMode: PageLayoutTabLayoutMode.VERTICAL_LIST,
-      widgets: [{
-        universalIdentifier: '4adb96d6-7a8a-488f-bb3c-af3728ff15c8',
-        title: ' ',
-        type: 'FRONT_COMPONENT',
-        heightBehavior: PageLayoutWidgetVerticalListHeightBehavior.TAB_VIEWPORT,
-        configuration: { configurationType: 'FRONT_COMPONENT', frontComponentUniversalIdentifier: DRIVE_COMPONENT_ID },
-      }],
     },
   ],
 });

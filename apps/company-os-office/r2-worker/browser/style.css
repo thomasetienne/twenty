@@ -43,7 +43,7 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
   --chonky-menu-border: var(--line);
   --chonky-accent: var(--accent);
   --chonky-selected-bg: var(--selection);
-  --chonky-sidebar-width: 196px;
+  --chonky-sidebar-width: 216px;
   --chonky-control-height: 32px;
   --chonky-radius: 0;
   --chonky-radius-item: 6px;
@@ -75,8 +75,8 @@ body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-
 .notice button:hover, dialog header button:hover { background: var(--panel); }
 .empty {
   position: absolute;
-  left: max(215px, 42%);
-  right: 12%;
+  left: 216px;
+  right: 0;
   top: 54%;
   display: flex;
   flex-direction: column;
@@ -131,4 +131,8 @@ dialog .primary { color: var(--text); }
 @media (max-width: 760px) {
   .inspector { width: 184px; }
   .empty { left: 18%; right: 18%; }
+}
+
+@media (min-width: 641px) {
+  .explorer .chonky-sidebar { box-sizing: border-box; padding-bottom: 53px; }
 }
