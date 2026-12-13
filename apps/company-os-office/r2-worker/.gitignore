@@ -1,0 +1,4 @@
+.wrangler/
+.dev.vars*
+browser/dist/
+browser/node_modules/

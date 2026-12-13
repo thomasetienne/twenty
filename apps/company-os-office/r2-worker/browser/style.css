@@ -1,0 +1,132 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+#drive { height: 100dvh; }
+.drive {
+  --base: #fff;
+  --panel: #f7f8fb;
+  --line: #e6e8ed;
+  --text: #20232a;
+  --secondary: #687184;
+  --accent: #3a64df;
+  --selection: #eaf0ff;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  background: var(--base);
+}
+.drive-dark {
+  color-scheme: dark;
+  --base: #191a1d;
+  --panel: #202125;
+  --line: #303238;
+  --text: #eef0f6;
+  --secondary: #9da2af;
+  --accent: #91aaff;
+  --selection: #28334d;
+}
+.drive-content { display: flex; flex: 1; min-height: 0; }
+.explorer {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  height: 100%;
+  --chonky-bg: var(--base);
+  --chonky-chrome-bg: var(--panel);
+  --chonky-text: var(--text);
+  --chonky-text-secondary: var(--secondary);
+  --chonky-border: var(--line);
+  --chonky-divider: var(--line);
+  --chonky-menu-bg: var(--panel);
+  --chonky-menu-border: var(--line);
+  --chonky-accent: var(--accent);
+  --chonky-selected-bg: var(--selection);
+  --chonky-sidebar-width: 196px;
+  --chonky-control-height: 32px;
+  --chonky-radius: 0;
+  --chonky-radius-item: 6px;
+  --chonky-font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 35px;
+  gap: 12px;
+  padding: 4px 12px;
+  color: var(--text);
+  background: var(--selection);
+  border-bottom: 1px solid var(--line);
+}
+.notice.error { color: #b24646; }
+.drive-dark .notice.error { color: #ffa5a1; }
+.notice button, dialog header button {
+  min-width: 28px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 19px;
+  cursor: pointer;
+}
+.notice button:hover, dialog header button:hover { background: var(--panel); }
+.empty {
+  position: absolute;
+  left: max(215px, 42%);
+  right: 12%;
+  top: 54%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  color: var(--secondary);
+  pointer-events: none;
+  padding: 10px 0;
+}
+.empty button, .inspector button, .primary {
+  pointer-events: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 12px;
+  color: var(--text);
+  background: var(--panel);
+  cursor: pointer;
+  text-decoration: none;
+  font: inherit;
+}
+.empty button:hover, .inspector button:hover, .primary:hover { background: var(--selection); }
+.inspector { width: 250px; padding: 18px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; overflow-wrap: anywhere; }
+.inspector h2, .inspector h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.inspector p { color: var(--secondary); }
+.inspector dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px; }
+.inspector dt { color: var(--secondary); }
+.inspector dd { margin: 0; }
+dialog {
+  width: min(660px, calc(100vw - 42px));
+  max-height: 88vh;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--text);
+  background: var(--base);
+  padding: 0;
+  box-shadow: 0 18px 48px #0005;
+  animation: appear 150ms ease-out;
+}
+dialog::backdrop { background: #080b1670; }
+dialog article { padding: 18px; }
+dialog header, dialog footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+dialog header { margin-bottom: 16px; }
+dialog header h2 { margin: 0; overflow-wrap: anywhere; }
+dialog footer { justify-content: end; margin-top: 16px; }
+dialog img { display: block; max-width: 100%; max-height: 58vh; margin: auto; object-fit: contain; }
+dialog pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: 12px; border-radius: 6px; }
+dialog li { margin: 7px 0; }
+dialog a { color: var(--accent); }
+dialog .primary { color: var(--text); }
+@keyframes appear { from { opacity: 0; transform: translateY(3px) scale(.99); } }
+@media (prefers-reduced-motion: reduce) { dialog { animation: none; } }
+@media (max-width: 760px) {
+  .inspector { width: 184px; }
+  .empty { left: 18%; right: 18%; }
+}
