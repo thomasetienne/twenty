@@ -14,21 +14,6 @@
   height: 100%;
   width: 100%;
   background: var(--t-background-primary);
-  visibility: hidden;
-}
-
-.company-drive-frame-ready {
-  visibility: visible;
-  animation: company-drive-appear 120ms ease-out;
-}
-
-@keyframes company-drive-appear {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .company-drive-frame-ready { animation: none; }
 }
 
 .company-drive-error {

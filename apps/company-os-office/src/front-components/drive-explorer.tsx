@@ -14,7 +14,6 @@ export const DriveExplorer = ({ location }: DriveExplorerProps) => {
   const scheme = useColorScheme();
   const [revision, setRevision] = useState(0);
   const [browser, setBrowser] = useState<string>();
-  const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -35,8 +34,8 @@ export const DriveExplorer = ({ location }: DriveExplorerProps) => {
   };
 
   return (
-    <section className="company-drive-explorer" aria-label="Explorateur de fichiers" aria-busy={!isReady && !error}>
-      {!isReady && (error ? (
+    <section className="company-drive-explorer" aria-label="Explorateur de fichiers" aria-busy={!browser && !error}>
+      {!browser && (error ? (
         <div className="company-drive-error">
           <InlineBanner status="warning">{error}</InlineBanner>
           <Button size="sm" onClick={retry}>Réessayer</Button>
@@ -53,9 +52,8 @@ export const DriveExplorer = ({ location }: DriveExplorerProps) => {
           src={`${browser}&embedded=1&location=${location}&theme=${scheme}`}
           referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-downloads"
-          className={isReady ? 'company-drive-frame company-drive-frame-ready' : 'company-drive-frame'}
+          className="company-drive-frame"
           style={{ colorScheme: scheme }}
-          onLoad={() => setIsReady(true)}
         />
       )}
     </section>
