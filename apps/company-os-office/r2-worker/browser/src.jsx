@@ -50,7 +50,12 @@ const DriveIcon = ({ icon, className = '', size, spin, style }) => {
 
 const params = new URLSearchParams(location.hash.slice(1));
 const session = params.get('session');
-const dark = params.get('theme') === 'dark' || (!params.has('theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+const embedded = params.get('embedded') === '1';
+const opensTrash = params.get('location') === 'trash';
+const readDarkMode = () => {
+  const theme = new URLSearchParams(location.hash.slice(1)).get('theme');
+  return theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+};
 const root = { id: 'root', name: 'Fichiers', isDir: true };
 const trash = { id: 'trash', name: 'Corbeille', isDir: true, droppable: false };
 const initial = { entries: [], folders: [], breadcrumbs: [], maxBytes: 90 * 1024 * 1024 };
@@ -68,7 +73,10 @@ const fetchDrive = async (action, input = {}) => {
 const asFile = (entry, locked) => ({
   ...entry,
   isDir: entry.kind === 'folder',
-  color: 'var(--t-font-color-secondary)',
+  color: entry.kind === 'folder' ? 'var(--t-color-blue)' :
+    entry.mime?.startsWith('image/') ? 'var(--t-color-purple)' :
+    entry.mime?.startsWith('video/') ? 'var(--t-color-pink)' :
+    entry.mime === 'application/pdf' ? 'var(--t-color-red)' : 'var(--t-font-color-secondary)',
   modDate: entry.updatedAt,
   draggable: !locked,
   renamable: !locked,
@@ -141,12 +149,12 @@ const describeError = (reason) => reason instanceof Error ? reason.message : 'Lâ
 const canReadText = (file) => file.size <= 250_000 &&
   (file.mime?.startsWith('text/') || /\.(csv|tsv|md|json|txt|log)$/i.test(file.name));
 
-const Drive = () => {
-  const [folder, setFolder] = useState(root.id);
+const Drive = ({ dark }) => {
+  const [folder, setFolder] = useState(opensTrash ? trash.id : root.id);
   const [listing, setListing] = useState(initial);
   const [loading, setLoading] = useState(Boolean(session));
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState(session ? '' : 'Ouvre le Drive depuis le Bureau des agents de Twenty.');
+  const [error, setError] = useState(session ? '' : 'Ouvre le Drive depuis la navigation de Twenty.');
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
@@ -155,6 +163,7 @@ const Drive = () => {
   const [showInfo, setShowInfo] = useState(false);
   const [view, setView] = useState('list');
   const fileBrowser = useRef(null);
+  const locationsMenu = useRef(null);
   const chooser = useRef(null);
   const previewDialog = useRef(null);
   const thumbnailCache = useRef(new Map());
@@ -193,6 +202,10 @@ const Drive = () => {
   const rootFolders = useMemo(() => listing.folders.filter(({ parent }) => parent === root.id)
     .sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((entry) => asFile(entry, false)), [listing]);
   const selectedFile = selected.length === 1 ? files.find(({ id }) => id === selected[0]) : null;
+  useEffect(() => {
+    if (locationsMenu.current) locationsMenu.current.open = false;
+  }, [folder]);
+
   const showUploadEmpty = !loading && !working && files.length === 0 && !error && !isTrash && !search;
 
   const run = async (job, success) => {
@@ -335,8 +348,24 @@ const Drive = () => {
     }
   };
 
+  const locations = (
+    <FileSidebar className="drive-sidebar">
+      {!embedded && <div className="drive-workspace-label"><IconFolder size={17} /> Drive</div>}
+      <FileSidebarItem folder={root} label="Tous les fichiers" icon={icons.home} onClick={() => {
+        if (locationsMenu.current) locationsMenu.current.open = false;
+        setError(''); setSearch(''); setFolder(root.id);
+      }} />
+      <FileSidebarFavorites />
+      <FileSidebarRecent />
+      <FileSidebarSection id="folders" title="Dossiers">
+        {rootFolders.map((item) => <FileSidebarItem key={item.id} folder={item} />)}
+      </FileSidebarSection>
+      {!embedded && <FileSidebarItem folder={trash} icon={icons.trash} active={isTrash} onClick={() => { setError(''); setSearch(''); setFolder(trash.id); }} />}
+    </FileSidebar>
+  );
+
   return (
-    <main className={dark ? 'drive drive-dark' : 'drive'}>
+    <main className={`drive${dark ? ' drive-dark' : ''}${embedded ? ' drive-embedded' : ''}`}>
       <input ref={chooser} type="file" multiple hidden onChange={(event) => { upload(event.target.files); event.target.value = ''; }} />
       <div className="explorer">
         <FileBrowser ref={fileBrowser} files={files} folderChain={chain} onFileAction={action}
@@ -346,19 +375,15 @@ const Drive = () => {
           disableDragAndDrop={isTrash}
           fileActions={isTrash ? [Restore] : liveActions}>
           <div className="drive-layout">
-            <FileSidebar className="drive-sidebar">
-              <div className="drive-workspace-label"><IconFolder size={17} /> Drive</div>
-              <FileSidebarItem folder={root} label="Tous les fichiers" icon={icons.home} onClick={() => { setError(''); setSearch(''); setFolder(root.id); }} />
-              <FileSidebarFavorites />
-              <FileSidebarRecent />
-              <FileSidebarSection id="folders" title="Dossiers">
-                {rootFolders.map((item) => <FileSidebarItem key={item.id} folder={item} />)}
-              </FileSidebarSection>
-              <FileSidebarItem folder={trash} icon={icons.trash} active={isTrash} onClick={() => { setError(''); setSearch(''); setFolder(trash.id); }} />
-            </FileSidebar>
+            {!embedded && locations}
             <section className="drive-workspace" aria-label="Explorateur">
               <header className="drive-page-header">
-                <h1><IconFolder size={17} />{isTrash ? 'Corbeille' : 'Drive'}</h1>
+                {embedded && !isTrash ? <details className="drive-locations" ref={locationsMenu} onKeyDown={(event) => {
+                  if (event.key === 'Escape') event.currentTarget.open = false;
+                }}>
+                  <summary><IconFolderOpen size={16} /> Emplacements <IconChevronDown size={14} /></summary>
+                  <div className="drive-locations-menu">{locations}</div>
+                </details> : embedded ? <span /> : <h1><IconFolder size={17} />{isTrash ? 'Corbeille' : 'Drive'}</h1>}
                 <div className="drive-page-actions">
                   <div className="drive-layout-actions" aria-label="Mode dâ€™affichage">
                     <Button size="sm" variant="ghost" aria-label="Vue en liste" aria-pressed={view === 'list'}
@@ -441,6 +466,15 @@ const Drive = () => {
   );
 };
 
-createRoot(document.getElementById('drive')).render(
-  <ThemeProvider colorScheme={dark ? 'dark' : 'light'}><Drive /></ThemeProvider>,
-);
+const ThemedDrive = () => {
+  const [dark, setDark] = useState(readDarkMode);
+  useEffect(() => {
+    const updateTheme = () => setDark(readDarkMode());
+    window.addEventListener('hashchange', updateTheme);
+    return () => window.removeEventListener('hashchange', updateTheme);
+  }, []);
+
+  return <ThemeProvider colorScheme={dark ? 'dark' : 'light'}><Drive dark={dark} /></ThemeProvider>;
+};
+
+createRoot(document.getElementById('drive')).render(<ThemedDrive />);

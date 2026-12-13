@@ -1,51 +1,45 @@
-/* Twenty's sortable widget wrappers otherwise contain fixed descendants. */
-:where(body *):has(.company-drive-mode) {
-  will-change: auto !important;
-  container-type: normal !important;
-}
-
-:where(body *):has(.company-drive-mode) > :not(:has(.company-drive-mode), .company-drive-mode) {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.company-drive-mode {
-  --drive-sidebar-width: 220px;
-  --drive-return-height: 53px;
-  position: fixed;
-  inset: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  z-index: 1000;
+.company-drive-explorer {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  min-height: 12rem;
   background: var(--t-background-primary);
 }
 
-.company-drive-stage { min-width: 0; min-height: 0; }
-.company-drive-frame { border: 0; display: block; height: 100%; width: 100%; }
-.company-drive-load {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 100%;
-  padding: 16px;
-}
-
-.company-drive-return {
+.company-drive-frame {
   position: absolute;
-  inset: auto auto 0 0;
-  box-sizing: border-box;
-  width: var(--drive-sidebar-width);
-  min-height: var(--drive-return-height);
-  display: flex;
-  align-items: center;
-  padding: 6px 12px max(6px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--t-border-color-light);
-  border-right: 1px solid var(--t-border-color-light);
-  background: var(--t-background-secondary);
+  inset: 0;
+  border: 0;
+  display: block;
+  height: 100%;
+  width: 100%;
 }
 
-@media (max-width: 640px) {
-  .company-drive-mode { grid-template-rows: minmax(0, 1fr) auto; }
-  .company-drive-return { position: static; width: auto; border-right: 0; }
+.company-drive-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--t-spacing-2);
+  padding: var(--t-spacing-3);
 }
+
+.company-drive-skeleton-toolbar,
+.company-drive-skeleton-table {
+  display: grid;
+  gap: var(--t-spacing-3);
+  padding: var(--t-spacing-3) var(--t-spacing-4);
+}
+
+.company-drive-skeleton-toolbar {
+  grid-template-columns: minmax(0, 7rem) minmax(0, 8rem);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--t-border-color-light);
+}
+
+.company-drive-skeleton span {
+  display: block;
+  height: var(--t-spacing-3);
+  border-radius: var(--t-border-radius-sm);
+  background: var(--t-background-tertiary);
+}
+
+.company-drive-skeleton-table span { width: min(45%, 14rem); }

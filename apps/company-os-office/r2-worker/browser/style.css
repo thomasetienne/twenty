@@ -236,3 +236,49 @@ dialog .primary { color: var(--text); }
 @media (min-width: 641px) {
   .explorer .chonky-sidebar { box-sizing: border-box; padding-bottom: 53px; }
 }
+
+.drive-embedded .drive-page-header { height: 40px; }
+.drive-locations { position: relative; }
+.drive-locations summary {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: var(--t-spacing-1);
+  padding: 0 var(--t-spacing-2);
+  height: var(--t-spacing-6);
+  border-radius: var(--t-border-radius-md);
+  color: var(--secondary);
+  list-style: none;
+  cursor: pointer;
+}
+.drive-locations summary::-webkit-details-marker { display: none; }
+.drive-locations summary:hover, .drive-locations[open] summary { background: var(--selection); }
+.drive-locations-menu {
+  position: absolute;
+  inset: calc(100% + var(--t-spacing-1)) auto auto 0;
+  width: min(224px, 85vw);
+  max-height: min(360px, calc(100dvh - 60px));
+  overflow: auto;
+  border: 1px solid var(--t-border-color-medium);
+  border-radius: var(--t-border-radius-md);
+  background: var(--base);
+  box-shadow: var(--t-box-shadow-strong);
+  z-index: 20;
+}
+.drive-locations-menu .drive-sidebar {
+  position: static;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  padding: var(--t-spacing-1);
+  border: 0;
+  background: var(--base);
+  box-shadow: none;
+  transform: none;
+  visibility: visible;
+}
+.drive-embedded .drive-path .chonky-sidebarToggle { display: none; }
+@media (max-width: 380px) {
+  .drive-locations summary { gap: var(--t-spacing-0-5); padding-inline: var(--t-spacing-1); }
+  .drive-embedded .drive-page-actions { gap: 0; }
+}

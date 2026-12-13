@@ -31,7 +31,7 @@ Plan et sprites composés avec le [Pixel Office Asset Pack de 2dPig](https://2dp
 
 ## Drive de l’agence
 
-Le raccourci **Drive** de la navigation Twenty ouvre une page dédiée en plein espace. **Retour au CRM** rétablit la navigation Twenty. Le Drive intègre [Chonky2](https://github.com/owlpro/chonky2) (MIT) dans un cadre isolé. Le moteur gère notamment les vues liste et grille, la sélection multiple, le menu contextuel et le glisser-déposer. Les actions de stockage passent par le Worker de ce dépôt et le bucket R2 privé `company-os-files`. Les fichiers et le catalogue ne sont pas publiés sur GitHub.
+L’onglet natif **Drive** ouvre **Tous les fichiers** dans Twenty. **Accueil** dans la barre latérale ramène au CRM. Les raccourcis **Tous les fichiers** et **Corbeille** utilisent les pages et les icônes de la navigation Twenty. Les favoris et les dossiers sont aussi accessibles depuis **Emplacements**. Le workspace doit activer `IS_CUSTOMIZABLE_SIDEBAR_ENABLED` pour utiliser les onglets natifs. Le Drive intègre [Chonky2](https://github.com/owlpro/chonky2) (MIT) dans un cadre isolé. Le moteur gère notamment les vues liste et grille, la sélection multiple, le menu contextuel et le glisser-déposer. Les actions de stockage passent par le Worker de ce dépôt et le bucket R2 privé `company-os-files`. Les fichiers et le catalogue ne sont pas publiés sur GitHub.
 
 La logique Twenty vérifie la session du workspace et obtient du Worker une session temporaire pour le navigateur. Les transferts utilisent des liens signés de courte durée. Les changements de dossier, le renommage, la copie et la corbeille modifient le catalogue. Le contenu d’un fichier reste identifié par une clé stable.
 
