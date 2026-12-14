@@ -1,5 +1,8 @@
 const CATALOG = 'system/catalog.json';
-const MAX_BYTES = 90 * 1024 * 1024;
+const SINGLE_UPLOAD_BYTES = 90 * 1024 * 1024;
+const PART_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = PART_BYTES * 10_000;
+const MULTIPART_SECONDS = 24 * 60 * 60;
 const ROOT = 'root';
 const SESSION_WINDOW_SECONDS = 60 * 60;
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -13,8 +16,8 @@ const json = (body, status = 200) => Response.json(body, { status, headers: {
 } });
 const transferHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Range',
   'Cache-Control': 'private, no-store',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
@@ -116,7 +119,7 @@ const verifyGrant = async (secret, id, url) => {
   const type = url.searchParams.get('type');
   const expires = Number(url.searchParams.get('expires'));
   const sig = url.searchParams.get('sig');
-  if (!['upload', 'download', 'preview'].includes(type) || !Number.isSafeInteger(expires) ||
+  if (!['upload', 'multipart', 'download', 'preview'].includes(type) || !Number.isSafeInteger(expires) ||
       expires < Date.now() / 1000 || !sig || !/^[a-f0-9]{64}$/.test(sig)) return null;
   const bytes = Uint8Array.from(sig.match(/../g), (part) => parseInt(part, 16));
   return await crypto.subtle.verify('HMAC', await keyFor(secret), bytes, encoder.encode([id, type, expires].join(':'))) ? type : null;
@@ -134,6 +137,7 @@ const finishUpload = async (bucket, id) => {
       folderAt(entry.parent, index);
       ensureUnique(entries, entry.parent, entry.name, id);
       delete entry.pendingUntil;
+      delete entry.uploadId;
       entry.updatedAt = stamp();
     }
     if (!visible(entry, index)) return bad('Fichier introuvable.');
@@ -143,7 +147,7 @@ const finishUpload = async (bucket, id) => {
 
 const receive = async (request, env, entry) => {
   if (!entry.pendingUntil || entry.pendingUntil < Date.now()) return transferError('Dépôt expiré ou déjà validé.', 409);
-  if (request.headers.get('Content-Length') !== String(entry.size) || entry.size > MAX_BYTES) {
+  if (request.headers.get('Content-Length') !== String(entry.size) || entry.size > SINGLE_UPLOAD_BYTES) {
     return transferError('La taille du fichier a changé.', 400);
   }
   const object = await env.FILES.put(objectKey(entry.id), request.body ?? new Uint8Array(), {
@@ -154,25 +158,100 @@ const receive = async (request, env, entry) => {
   return new Response(null, { status: 204, headers: transferHeaders });
 };
 
+const receiveMultipart = async (request, env, url, entry) => {
+  const bucket = env.FILES;
+  const key = objectKey(entry.id);
+  if (request.method === 'POST' && !entry.pendingUntil) {
+    return new Response(null, { status: 204, headers: transferHeaders });
+  }
+  if (!entry.uploadId || !entry.pendingUntil || entry.pendingUntil < Date.now()) {
+    return transferError('Dépôt expiré ou déjà validé.', 409);
+  }
+  const upload = bucket.resumeMultipartUpload(key, entry.uploadId);
+  const count = Math.ceil(entry.size / PART_BYTES);
+  if (request.method === 'PUT') {
+    const partNumber = Number(url.searchParams.get('part'));
+    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > count) {
+      return transferError('Numéro de morceau invalide.', 400);
+    }
+    const length = Math.min(PART_BYTES, entry.size - (partNumber - 1) * PART_BYTES);
+    if (!request.body || request.headers.get('Content-Length') !== String(length)) {
+      return transferError('Taille de morceau invalide.', 400);
+    }
+    return Response.json(await upload.uploadPart(partNumber, request.body), { headers: transferHeaders });
+  }
+  if (request.method === 'DELETE') {
+    if (await bucket.head(key)) return transferError('Ce dépôt a déjà reçu le fichier.', 409);
+    await upload.abort();
+    if (await bucket.head(key)) return transferError('Ce dépôt a déjà reçu le fichier.', 409);
+    await change(bucket, (entries) => {
+      const position = entries.findIndex(({ id, uploadId }) => id === entry.id && uploadId === entry.uploadId);
+      if (position !== -1) entries.splice(position, 1);
+    });
+  } else {
+    if (!await bucket.head(key)) {
+      const length = Number(request.headers.get('Content-Length'));
+      if (!Number.isSafeInteger(length) || length < 1 || length > count * 600 + 20) {
+        return transferError('Liste de morceaux invalide.', 400);
+      }
+      const parts = await request.json().catch(() => null);
+      if (!Array.isArray(parts) || parts.length !== count || !parts.every((part, index) =>
+        part?.partNumber === index + 1 && typeof part.etag === 'string' && /^[!-~]{1,512}$/.test(part.etag))) {
+        return transferError('Liste de morceaux invalide.', 400);
+      }
+      try {
+        await upload.complete(parts.map(({ partNumber, etag }) => ({ partNumber, etag })));
+      } catch (error) {
+        if (!await bucket.head(key)) throw error;
+      }
+    }
+    await finishUpload(bucket, entry.id);
+  }
+  return new Response(null, { status: 204, headers: transferHeaders });
+};
+
+const requestedRange = (value, size) => {
+  const range = /^bytes=(\d*)-(\d*)$/.exec(value ?? '');
+  if (!range || !(range[1] || range[2])) return undefined;
+  const offset = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (offset >= size || end < offset) return null;
+  return { offset, length: end - offset + 1 };
+};
+
 const transfer = async (request, env, url) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: transferHeaders });
   const id = url.pathname.slice('/transfer/'.length);
   const type = ID.test(id) && await verifyGrant(env.DRIVE_LINK_SECRET, id, url);
-  if (!type || request.method !== (type === 'upload' ? 'PUT' : 'GET')) return transferError('Lien expiré ou invalide.', 403);
+  const methods = { upload: ['PUT'], multipart: ['PUT', 'POST', 'DELETE'], download: ['GET', 'HEAD'], preview: ['GET', 'HEAD'] };
+  if (!type || !methods[type].includes(request.method)) return transferError('Lien expiré ou invalide.', 403);
   const { entries } = await read(env.FILES);
   const index = indexEntries(entries);
   const entry = index.get(id);
-  if (!entry || entry.kind !== 'file' || (type !== 'upload' && !visible(entry, index))) return transferError('Fichier introuvable.', 404);
+  if (!entry || entry.kind !== 'file') return transferError('Fichier introuvable.', 404);
   if (type === 'upload') return receive(request, env, entry);
-  const object = await env.FILES.get(objectKey(entry.objectId ?? id));
+  if (type === 'multipart') return receiveMultipart(request, env, url, entry);
+  if (!visible(entry, index)) return transferError('Fichier introuvable.', 404);
+  const key = objectKey(entry.objectId ?? id);
+  const head = request.method === 'HEAD';
+  const ifRange = request.headers.get('If-Range');
+  const canRange = !head && (!ifRange || (await env.FILES.head(key))?.httpEtag === ifRange);
+  const range = canRange ? requestedRange(request.headers.get('Range'), entry.size) : undefined;
+  if (range === null) return new Response(null, { status: 416, headers: {
+    ...transferHeaders, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes */${entry.size}`,
+  } });
+  const object = head ? await env.FILES.head(key) : await env.FILES.get(key, range && { range });
   if (!object) return transferError('Fichier introuvable.', 404);
   const preview = type === 'preview' && IMAGE.test(entry.mime);
   const filename = encodeURIComponent(entry.name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
-  return new Response(object.body, { headers: {
+  return new Response(head ? null : object.body, { status: range ? 206 : 200, headers: {
     ...transferHeaders,
     'Content-Type': preview ? entry.mime : 'application/octet-stream',
     'Content-Disposition': preview ? 'inline' : "attachment; filename*=UTF-8''" + filename,
-    'Content-Length': String(object.size),
+    'Accept-Ranges': 'bytes',
+    'ETag': object.httpEtag,
+    'Content-Length': String(range?.length ?? object.size),
+    ...(range && { 'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}` }),
   } });
 };
 
@@ -185,7 +264,7 @@ const operate = async (body, env, origin) => {
       const current = index.get(id);
       if (!current || current.kind !== 'file' || !visible(current, index)) return bad('Fichier introuvable.');
       return {
-        download: await grant(origin, env.DRIVE_LINK_SECRET, id, 'download', 300),
+        download: await grant(origin, env.DRIVE_LINK_SECRET, id, 'download', current.size > SINGLE_UPLOAD_BYTES ? MULTIPART_SECONDS : 300),
         preview: IMAGE.test(current.mime) ? await grant(origin, env.DRIVE_LINK_SECRET, id, 'preview', 300) : null,
       };
     }
@@ -204,18 +283,37 @@ const operate = async (body, env, origin) => {
   if (action === 'mkdir' || action === 'prepare') {
     const name = clean(body.name);
     const entry = newEntry(parent, name, action === 'mkdir' ? 'folder' : 'file');
+    let upload;
+    let seconds = 900;
     if (action === 'prepare') {
-      if (!Number.isSafeInteger(body.size) || body.size < 0 || body.size > MAX_BYTES) return bad('Taille maximale de 90 Mo par fichier.');
+      if (!Number.isSafeInteger(body.size) || body.size < 0 || body.size > MAX_BYTES) {
+        return bad('Taille invalide. Ce Drive accepte jusqu’à 312,5 Gio par fichier.');
+      }
       entry.size = body.size;
       entry.mime = typeof body.mime === 'string' ? body.mime.slice(0, 120) : '';
-      entry.pendingUntil = Date.now() + 15 * 60 * 1000;
+      if (entry.size > SINGLE_UPLOAD_BYTES) {
+        upload = await env.FILES.createMultipartUpload(objectKey(entry.id));
+        entry.uploadId = upload.uploadId;
+        seconds = MULTIPART_SECONDS;
+      }
+      entry.pendingUntil = Date.now() + seconds * 1000;
     }
-    await change(env.FILES, (entries) => {
-      folderAt(parent, indexEntries(entries));
-      ensureUnique(entries, parent, name);
-      entries.push(entry);
-    });
-    return action === 'prepare' ? { id: entry.id, upload: await grant(origin, env.DRIVE_LINK_SECRET, entry.id, 'upload', 900) } : { id: entry.id };
+    try {
+      await change(env.FILES, (entries) => {
+        folderAt(parent, indexEntries(entries));
+        ensureUnique(entries, parent, name);
+        entries.push(entry);
+      });
+    } catch (error) {
+      if (upload) await upload.abort().catch(() => {});
+      throw error;
+    }
+    if (action === 'mkdir') return { id: entry.id };
+    return {
+      id: entry.id,
+      upload: await grant(origin, env.DRIVE_LINK_SECRET, entry.id, upload ? 'multipart' : 'upload', seconds),
+      ...(upload && { partBytes: PART_BYTES }),
+    };
   }
   if (action === 'finish' && ID.test(id)) return finishUpload(env.FILES, id);
   if (action === 'copy') return change(env.FILES, (entries) => {

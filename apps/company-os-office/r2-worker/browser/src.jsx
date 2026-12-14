@@ -58,7 +58,7 @@ const readDarkMode = () => {
 };
 const root = { id: 'root', name: 'Fichiers', isDir: true };
 const trash = { id: 'trash', name: 'Corbeille', isDir: true, droppable: false };
-const initial = { entries: [], folders: [], breadcrumbs: [], maxBytes: 90 * 1024 * 1024 };
+const initial = { entries: [], folders: [], breadcrumbs: [] };
 const fetchDrive = async (action, input = {}) => {
   const response = await fetch(new URL('/drive', location.href), {
     method: 'POST',
@@ -146,6 +146,56 @@ const i18n = {
   },
 };
 const describeError = (reason) => reason instanceof Error ? reason.message : 'L’opération a échoué.';
+const transferSize = (bytes) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+  .format(bytes / 1024 ** 2) + ' Mio';
+const send = (url, method, data, progress) => new Promise((resolve, reject) => {
+  const request = new XMLHttpRequest();
+  request.open(method, url);
+  if (progress) request.upload.onprogress = ({ loaded }) => progress(loaded);
+  request.onload = () => {
+    let result;
+    try { result = JSON.parse(request.responseText); } catch { /* empty or non-JSON response */ }
+    if (request.status >= 200 && request.status < 300) return resolve(result);
+    const error = new Error(result?.error ?? 'Transfert interrompu.');
+    error.retryable = request.status === 429 || request.status >= 500;
+    reject(error);
+  };
+  request.onerror = () => reject(Object.assign(new Error('Connexion interrompue.'), { retryable: true }));
+  request.send(data);
+});
+const retryTransfer = async (sendRequest) => {
+  for (let attempt = 0; ; attempt++) {
+    try { return await sendRequest(); }
+    catch (error) {
+      if (!error.retryable || attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
+    }
+  }
+};
+const uploadFile = async (file, target, progress) => {
+  if (!target.partBytes) {
+    try { await send(target.upload, 'PUT', file, progress); }
+    catch (reason) {
+      try { await fetchDrive('finish', { id: target.id }); } catch { throw reason; }
+    }
+    return;
+  }
+  const parts = [];
+  try {
+    for (let offset = 0; offset < file.size; offset += target.partBytes) {
+      const url = new URL(target.upload);
+      url.searchParams.set('part', String(parts.length + 1));
+      const chunk = file.slice(offset, offset + target.partBytes);
+      const part = await retryTransfer(() => send(url, 'PUT', chunk, (loaded) => progress(offset + loaded)));
+      parts.push(part);
+      progress(offset + chunk.size);
+    }
+    await retryTransfer(() => send(target.upload, 'POST', JSON.stringify(parts)));
+  } catch (reason) {
+    await send(target.upload, 'DELETE').catch(() => {});
+    throw reason;
+  }
+};
 const canReadText = (file) => file.size <= 250_000 &&
   (file.mime?.startsWith('text/') || /\.(csv|tsv|md|json|txt|log)$/i.test(file.name));
 
@@ -156,6 +206,8 @@ const Drive = ({ dark }) => {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState(session ? '' : 'Ouvre le Drive depuis la navigation de Twenty.');
   const [notice, setNotice] = useState('');
+  const [uploading, setUploading] = useState(null);
+  const [downloading, setDownloading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState([]);
@@ -251,19 +303,26 @@ const Drive = ({ dark }) => {
 
   const downloads = async (items) => {
     const all = items.filter(({ isDir }) => !isDir);
-    if (!all.length) return;
-    if (all.length === 1) {
-      const file = all[0];
-      const { download } = await linksFor(file);
-      const link = document.createElement('a');
-      link.href = download;
-      link.download = file.name;
-      link.referrerPolicy = 'no-referrer';
-      link.click();
-      return;
+    if (!all.length || downloading) return;
+    setDownloading(true);
+    setError('');
+    try {
+      if (all.length === 1) {
+        const file = all[0];
+        const { download } = await linksFor(file);
+        const link = document.createElement('a');
+        link.href = download;
+        link.download = file.name;
+        link.referrerPolicy = 'no-referrer';
+        link.click();
+        setNotice('Suis le transfert dans les téléchargements de ton navigateur.');
+      } else {
+        const links = await Promise.all(all.map(async (file) => ({ file, ...(await linksFor(file)) })));
+        setPreview({ file: { name: 'Télécharger la sélection' }, batch: links });
+      }
+    } finally {
+      setDownloading(false);
     }
-    const links = await Promise.all(all.map(async (file) => ({ file, ...(await linksFor(file)) })));
-    setPreview({ file: { name: 'Télécharger la sélection' }, batch: links });
   };
 
   const upload = (items, parent = folder) => {
@@ -271,22 +330,17 @@ const Drive = ({ dark }) => {
     if (!entries.length || parent === trash.id) return;
     void run(async () => {
       const failures = [];
+      setNotice('');
       for (const [index, file] of entries.entries()) {
-        setNotice(`Import ${index + 1}/${entries.length} · ${file.name}`);
+        const report = (loaded) => setUploading({ index, count: entries.length, name: file.name, size: file.size, loaded });
+        report(0);
         try {
-          if (file.size > listing.maxBytes) throw new Error('taille maximale 90 Mo');
           const result = await fetchDrive('prepare', { parent, name: file.name, size: file.size, mime: file.type });
-          try {
-            const response = await fetch(result.upload, { method: 'PUT', body: file, credentials: 'omit' });
-            if (!response.ok) {
-              const problem = await response.json().catch(() => ({}));
-              throw new Error(problem.error ?? 'dépôt interrompu');
-            }
-          } catch (reason) {
-            try { await fetchDrive('finish', { id: result.id }); } catch { throw reason; }
-          }
+          await uploadFile(file, result, report);
         } catch (reason) {
           failures.push(file.name + ' · ' + describeError(reason));
+        } finally {
+          setUploading(null);
         }
       }
       if (failures.length) throw new Error(failures.join(' · '));
@@ -369,10 +423,10 @@ const Drive = ({ dark }) => {
       <input ref={chooser} type="file" multiple hidden onChange={(event) => { upload(event.target.files); event.target.value = ''; }} />
       <div className="explorer">
         <FileBrowser ref={fileBrowser} files={files} folderChain={chain} onFileAction={action}
-          loading={loading || working} darkMode={dark} i18n={i18n} iconComponent={DriveIcon}
+          loading={loading || (working && !uploading)} darkMode={dark} i18n={i18n} iconComponent={DriveIcon}
           thumbnailGenerator={thumbnail}
           defaultFileViewActionId={actions.EnableListView.id}
-          disableDragAndDrop={isTrash}
+          disableDragAndDrop={isTrash || working}
           fileActions={isTrash ? [Restore] : liveActions}>
           <div className="drive-layout">
             {!embedded && locations}
@@ -421,6 +475,16 @@ const Drive = ({ dark }) => {
                 </div>
               </header>
               <div className="drive-path"><FileNavbar /></div>
+              {uploading && <div className="drive-transfer">
+                <div><strong title={uploading.name}>{uploading.name}</strong>
+                  <span>{uploading.count > 1 && `${uploading.index + 1}/${uploading.count} · `}
+                    {uploading.loaded === uploading.size && uploading.size > 0
+                      ? 'Finalisation…' : `${transferSize(uploading.loaded)} / ${transferSize(uploading.size)}`}
+                  </span>
+                </div>
+                <progress aria-label={`Import de ${uploading.name}`} max={uploading.size || 1} value={uploading.loaded} />
+              </div>}
+              {downloading && <div className="drive-transfer" role="status">Préparation du téléchargement…</div>}
               {(notice || error) && <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>
                 <span>{error || notice}</span><button aria-label="Fermer le message" onClick={() => { setError(''); setNotice(''); }}>×</button>
               </div>}
