@@ -67,7 +67,9 @@ const fetchDrive = async (action, input = {}) => {
     body: JSON.stringify({ action, ...input }),
   });
   const result = await response.json();
-  if (!response.ok || result.error) throw new Error(result.error ?? 'Le Drive est indisponible.');
+  if (!response.ok || result.error) {
+    throw Object.assign(new Error(result.error ?? 'Le Drive est indisponible.'), { pendingUpload: result.pendingUpload });
+  }
   return result;
 };
 const asFile = (entry, locked) => ({
@@ -207,6 +209,7 @@ const Drive = ({ dark }) => {
   const [error, setError] = useState(session ? '' : 'Ouvre le Drive depuis la navigation de Twenty.');
   const [notice, setNotice] = useState('');
   const [uploading, setUploading] = useState(null);
+  const [uploadConflict, setUploadConflict] = useState(null);
   const [downloading, setDownloading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
@@ -218,6 +221,7 @@ const Drive = ({ dark }) => {
   const locationsMenu = useRef(null);
   const chooser = useRef(null);
   const previewDialog = useRef(null);
+  const uploadDialog = useRef(null);
   const thumbnailCache = useRef(new Map());
   const isTrash = folder === trash.id;
 
@@ -237,6 +241,13 @@ const Drive = ({ dark }) => {
     if (preview && !previewDialog.current?.open) previewDialog.current?.showModal();
     if (!preview && previewDialog.current?.open) previewDialog.current.close();
   }, [preview]);
+
+  useEffect(() => {
+    if (uploadConflict && !uploadDialog.current.open) {
+      uploadDialog.current.returnValue = '';
+      uploadDialog.current.showModal();
+    }
+  }, [uploadConflict]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -265,8 +276,8 @@ const Drive = ({ dark }) => {
     setWorking(true);
     setError('');
     try {
-      await job();
-      setNotice(success ?? '');
+      const message = await job();
+      setNotice(typeof message === 'string' ? message : success ?? '');
     } catch (reason) {
       setError(describeError(reason));
       setNotice('');
@@ -330,13 +341,26 @@ const Drive = ({ dark }) => {
     if (!entries.length || parent === trash.id) return;
     void run(async () => {
       const failures = [];
+      let completed = 0;
       setNotice('');
       for (const [index, file] of entries.entries()) {
         const report = (loaded) => setUploading({ index, count: entries.length, name: file.name, size: file.size, loaded });
         report(0);
         try {
-          const result = await fetchDrive('prepare', { parent, name: file.name, size: file.size, mime: file.type });
+          const input = { parent, name: file.name, size: file.size, mime: file.type };
+          let result;
+          try {
+            result = await fetchDrive('prepare', input);
+          } catch (reason) {
+            if (!reason.pendingUpload) throw reason;
+            setUploading(null);
+            const restart = await new Promise((resolve) => setUploadConflict({ name: file.name, resolve }));
+            if (!restart) continue;
+            report(0);
+            result = await fetchDrive('prepare', { ...input, restart: reason.pendingUpload });
+          }
           await uploadFile(file, result, report);
+          completed++;
         } catch (reason) {
           failures.push(file.name + ' · ' + describeError(reason));
         } finally {
@@ -344,7 +368,8 @@ const Drive = ({ dark }) => {
         }
       }
       if (failures.length) throw new Error(failures.join(' · '));
-    }, entries.length === 1 ? 'Fichier importé.' : `${entries.length} fichiers importés.`);
+      return completed === 0 ? '' : completed === 1 ? 'Fichier importé.' : `${completed} fichiers importés.`;
+    });
   };
 
   const action = ({ id, payload, state }) => {
@@ -524,6 +549,21 @@ const Drive = ({ dark }) => {
           {preview.text !== undefined && <pre tabIndex={0}>{preview.text}</pre>}
           {preview.links && <footer><a className="primary" href={preview.links.download} download={preview.file.name} referrerPolicy="no-referrer">Télécharger</a></footer>}
           {preview.batch && <ul>{preview.batch.map(({ file, download }) => <li key={file.id}><a href={download} download={file.name} referrerPolicy="no-referrer">{file.name}</a></li>)}</ul>}
+        </article>}
+      </dialog>
+      <dialog ref={uploadDialog} aria-labelledby="upload-conflict-title" onClose={(event) => {
+        uploadConflict?.resolve(event.currentTarget.returnValue === 'restart');
+        setUploadConflict(null);
+      }}>
+        {uploadConflict && <article>
+          <header><h2 id="upload-conflict-title">Import déjà commencé</h2></header>
+          <p><strong>{uploadConflict.name}</strong> est encore en cours d’import ou a été interrompu.</p>
+          <p>Relancer arrête la tentative précédente et recommence l’envoi depuis le début.</p>
+          <footer>
+            <Button size="sm" onClick={() => uploadDialog.current.close()}>Fermer</Button>
+            <Button size="sm" variant="solid" color="accent"
+              onClick={() => uploadDialog.current.close('restart')}>Relancer l’import</Button>
+          </footer>
         </article>}
       </dialog>
     </main>
