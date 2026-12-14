@@ -45,4 +45,6 @@ cd ..
 npx wrangler deploy
 ```
 
-Le Worker attend les secrets `DRIVE_SECRET` et `DRIVE_LINK_SECRET` dans Cloudflare. Dans Twenty, `DRIVE_STORAGE_URL` indique l’origine du Worker et `DRIVE_STORAGE_SECRET` contient la même valeur que `DRIVE_SECRET`. Le maximum par dépôt est de 90 Mio.
+Le Worker attend les secrets `DRIVE_SECRET` et `DRIVE_LINK_SECRET` dans Cloudflare. Dans Twenty, `DRIVE_STORAGE_URL` indique l’origine du Worker et `DRIVE_STORAGE_SECRET` contient la même valeur que `DRIVE_SECRET`.
+
+Au-delà de 90 Mio, le navigateur et la commande `drive put` envoient le fichier à R2 par morceaux de 32 Mio, jusqu’à 312,5 Gio par fichier. Le Drive affiche la progression de l’import et délègue le téléchargement au navigateur. Les demandes par plage d’octets permettent au navigateur de reprendre un téléchargement tant que son lien signé est valide. Pour les gros fichiers, ce lien est valable 24 heures.
