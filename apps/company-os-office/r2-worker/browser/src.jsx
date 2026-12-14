@@ -426,7 +426,7 @@ const Drive = ({ dark }) => {
           loading={loading || (working && !uploading)} darkMode={dark} i18n={i18n} iconComponent={DriveIcon}
           thumbnailGenerator={thumbnail}
           defaultFileViewActionId={actions.EnableListView.id}
-          disableDragAndDrop={isTrash || working}
+          disableDragAndDrop={isTrash}
           fileActions={isTrash ? [Restore] : liveActions}>
           <div className="drive-layout">
             {!embedded && locations}
