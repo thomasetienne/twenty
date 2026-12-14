@@ -26,6 +26,12 @@ const transferHeaders = {
 const objectKey = (id) => 'objects/' + id;
 const stamp = () => new Date().toISOString();
 class DriveError extends Error {}
+class PendingUploadError extends DriveError {
+  constructor(id) {
+    super('Un import du même nom est déjà engagé.');
+    this.id = id;
+  }
+}
 const bad = (error) => { throw new DriveError(error); };
 const waitBetweenWrites = (attempt) => new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1) + Math.random() * 100));
 
@@ -74,11 +80,18 @@ const folderAt = (id, index) => {
   if (!entry || entry.kind !== 'folder' || !visible(entry, index)) return bad('Dossier introuvable.');
   return entry;
 };
-const ensureUnique = (entries, parent, name, except) => {
+const occupiedName = (entries, parent, name, except) => {
   const lower = name.toLocaleLowerCase('fr');
-  if (entries.some((entry) => entry.id !== except && entry.parent === parent &&
+  return entries.find((entry) => entry.id !== except && entry.parent === parent &&
     !entry.trashedAt && (!entry.pendingUntil || entry.pendingUntil > Date.now()) &&
-    entry.name.toLocaleLowerCase('fr') === lower)) return bad('Ce nom existe déjà dans le dossier.');
+    entry.name.toLocaleLowerCase('fr') === lower);
+};
+const ensureUnique = (entries, parent, name, except) => {
+  if (occupiedName(entries, parent, name, except)) return bad('Ce nom existe déjà dans le dossier.');
+};
+const ensureUploadName = (conflict) => {
+  if (conflict?.uploadId) throw new PendingUploadError(conflict.id);
+  if (conflict) return bad('Ce nom existe déjà dans le dossier.');
 };
 const ancestors = (id, index) => {
   const chain = [];
@@ -158,6 +171,22 @@ const receive = async (request, env, entry) => {
   return new Response(null, { status: 204, headers: transferHeaders });
 };
 
+const abortMultipart = async (bucket, entry) => {
+  const key = objectKey(entry.id);
+  if (await bucket.head(key)) return false;
+  try {
+    await bucket.resumeMultipartUpload(key, entry.uploadId).abort();
+  } catch (error) {
+    if (!/\(10024\)$/.test(String(error))) throw error;
+  }
+  if (await bucket.head(key)) return false;
+  await change(bucket, (entries) => {
+    const position = entries.findIndex(({ id, uploadId }) => id === entry.id && uploadId === entry.uploadId);
+    if (position !== -1) entries.splice(position, 1);
+  });
+  return true;
+};
+
 const receiveMultipart = async (request, env, url, entry) => {
   const bucket = env.FILES;
   const key = objectKey(entry.id);
@@ -181,13 +210,7 @@ const receiveMultipart = async (request, env, url, entry) => {
     return Response.json(await upload.uploadPart(partNumber, request.body), { headers: transferHeaders });
   }
   if (request.method === 'DELETE') {
-    if (await bucket.head(key)) return transferError('Ce dépôt a déjà reçu le fichier.', 409);
-    await upload.abort();
-    if (await bucket.head(key)) return transferError('Ce dépôt a déjà reçu le fichier.', 409);
-    await change(bucket, (entries) => {
-      const position = entries.findIndex(({ id, uploadId }) => id === entry.id && uploadId === entry.uploadId);
-      if (position !== -1) entries.splice(position, 1);
-    });
+    if (!await abortMultipart(bucket, entry)) return transferError('Ce dépôt a déjà reçu le fichier.', 409);
   } else {
     if (!await bucket.head(key)) {
       const length = Number(request.headers.get('Content-Length'));
@@ -289,6 +312,21 @@ const operate = async (body, env, origin) => {
       if (!Number.isSafeInteger(body.size) || body.size < 0 || body.size > MAX_BYTES) {
         return bad('Taille invalide. Ce Drive accepte jusqu’à 312,5 Gio par fichier.');
       }
+      const { entries } = await read(env.FILES);
+      folderAt(parent, indexEntries(entries));
+      const conflict = occupiedName(entries, parent, name);
+      if (body.restart !== undefined && conflict) {
+        if (!conflict.uploadId) return bad('Ce nom existe déjà dans le dossier.');
+        if (conflict.id !== body.restart) {
+          return bad('L’import précédent a changé. Vérifie le dossier avant de réessayer.');
+        }
+        if (!await abortMultipart(env.FILES, conflict)) {
+          await finishUpload(env.FILES, conflict.id);
+          return bad('L’import précédent vient de terminer. Le fichier est disponible dans ce dossier.');
+        }
+      } else {
+        ensureUploadName(conflict);
+      }
       entry.size = body.size;
       entry.mime = typeof body.mime === 'string' ? body.mime.slice(0, 120) : '';
       if (entry.size > SINGLE_UPLOAD_BYTES) {
@@ -301,7 +339,8 @@ const operate = async (body, env, origin) => {
     try {
       await change(env.FILES, (entries) => {
         folderAt(parent, indexEntries(entries));
-        ensureUnique(entries, parent, name);
+        if (action === 'prepare') ensureUploadName(occupiedName(entries, parent, name));
+        else ensureUnique(entries, parent, name);
         entries.push(entry);
       });
     } catch (error) {
@@ -413,6 +452,9 @@ export default {
       }
       return json(await operate(body, env, url.origin));
     } catch (error) {
+      if (error instanceof PendingUploadError) {
+        return json({ error: error.message, pendingUpload: error.id }, 409);
+      }
       if (error instanceof DriveError) {
         return json({ error: error.message }, 400);
       }
